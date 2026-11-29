@@ -21,15 +21,15 @@ Use connect to get the connection open and object ids for wlDisplay and wlRegist
 - Only supports generating all the protocols in one generatedModules call, or else external enums and cross protocol calls error, if you're sure non of them do that you can do multiple calls
   - wayland.xml is included and all its enums will be merged into the generatedModules call
 - You can use registerObject to override a registered handler, or add a handler after ignoring it in the event it spawned in. This is used in connect to register the first WlDisplayHandler
-- Destructors not distinguished out yet, won't actually matter since you should also remember yourself which stuff are destroyed, the internal map shouldn't be relied on
 - Do I need to add something for the user to pass in their own data like the void* ptr in libwayland?
 - If there are any funnily named requests or events that cause name collision, I would need to change the naming. Right now I haven't met any protocols that do that
+- Request destructors just delete the internal map representation, nothing stopping you from keep using the object and crashing
 - File descriptors passed in from events are marked as CLOEXEC, so set that to false if you need to hand it off to another process. 
 
 
 # Known Bugs
-- Destructors not distinguished out yet, meaning there might be a bug where an object is destroyed, the server reuses that object id, and a new handler is not made for that new object, then it will accidentally use the leftover handler and crash. Never happened yet, will fix when it eventually happens
-- There is a race condition when receiving FD and opening the wayland socket, since Network.Socket recvmsg and socket don't expose MSG_CMSG_CLOEXEC and SOCK_CLOEXEC. Open the wayland socket before spawning processes, as for event FDs good luck. This may be solved by calling C functions instead? Too lazy
+- Event destructors not distinguished out yet, meaning there might be a bug where an object is destroyed, the server reuses that object id, and a new handler is not made for that new object, then it will accidentally use the leftover handler and crash. Never happened yet, will fix when it eventually happens
+- There is a race condition when receiving FD and opening the wayland socket, since Network.Socket recvmsg and socket don't expose MSG_CMSG_CLOEXEC and SOCK_CLOEXEC. Open the wayland socket before spawning processes, as for event FDs good luck. This may be solved by calling C functions instead? Too lazy --> Fixed in latest haskell network, will fix when updated in nix
   
 # Example
 ``` haskell
