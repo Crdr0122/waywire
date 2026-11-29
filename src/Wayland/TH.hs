@@ -304,7 +304,7 @@ new_id argument (if any):
                              interface, takes an explicit version
 -}
 generateReq :: EnumTable -> Text -> String -> String -> Int -> Request -> Q [Dec]
-generateReq et selfIface uName lName opcode Request{reqName = n, reqArguments = args, reqDescription} = do
+generateReq et selfIface uName lName opcode Request{reqName = n, reqArguments = args, reqDestructor = destruct, reqDescription} = do
   let rName = mkName (lName ++ (unpack . toCamelU $ n))
       (newIdArgs, restArgs) = L.partition isNewID args
       position = findIndex isNewID args
@@ -312,7 +312,7 @@ generateReq et selfIface uName lName opcode Request{reqName = n, reqArguments = 
   case (position, newIdArgs) of
     (Nothing, _) -> do
       sig <- sigD rName (generateSimpleReqType et selfIface uName args)
-      fun <- funD_doc rName [generateSimpleClause et selfIface opcode args] desc []
+      fun <- funD_doc rName [generateSimpleClause et selfIface opcode destruct args] desc []
       pure [sig, fun]
     (Just i, [Argument{argType = TypeNewId (Just childIfaceText)}]) -> do
       sig <- sigD rName (generateSpawnReqType et selfIface uName childIfaceText restArgs)
@@ -325,15 +325,16 @@ generateReq et selfIface uName lName opcode Request{reqName = n, reqArguments = 
 generateSimpleReqType :: EnumTable -> Text -> String -> [Argument] -> Q Type
 generateSimpleReqType et selfIface uName args = buildArrow ([t|Object $(conT (mkName uName))|] : (generateArgType et selfIface <$> args)) [t|W ()|]
 
-generateSimpleClause :: EnumTable -> Text -> Int -> [Argument] -> Q Clause
-generateSimpleClause et selfIface opcode args = do
+generateSimpleClause :: EnumTable -> Text -> Int -> Bool -> [Argument] -> Q Clause
+generateSimpleClause et selfIface opcode destruct args = do
   selfName <- newName "self"
   encoded <- sequence (generateEncodePattern et selfIface <$> args)
   let (valueExps, argNames) = unzip encoded
       fds = generateFdList args argNames
       pats = varP selfName : (varP <$> argNames)
       msgExp = [|Message (unObject $(varE selfName)) (Opcode opcode) $(listE valueExps) $fds|]
-  clause pats (normalB [|sendMessage (encodeMessage $msgExp)|]) []
+      del :: Q Exp = if destruct then [|deleteObjectId (unObject $(varE selfName))|] else [|pure ()|]
+  clause pats (normalB [|sendMessage (encodeMessage $msgExp) >> $del|]) []
 
 generateSpawnReqType :: EnumTable -> Text -> String -> Text -> [Argument] -> Q Type
 generateSpawnReqType et selfIface uName childIfaceText restArgs =

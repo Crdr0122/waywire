@@ -10,7 +10,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString.Lazy qualified as BL
 import Data.Int
 import Data.Kind (Type)
-import Data.Map (Map, empty, insert)
+import Data.Map (Map, delete, empty, insert)
 import Data.Proxy (Proxy)
 import Data.Text (Text)
 import Data.Word
@@ -125,6 +125,12 @@ allocateNewId :: W ObjectId
 allocateNewId = do
   i <- asks envIdAlloc
   liftIO $ modifyMVar i (\x -> pure (x + 1, ObjectId (x + 1)))
+
+deleteObjectId :: ObjectId -> W ()
+deleteObjectId oid = do
+  ref <- asks envRegistry
+  liftIO $ (modifyMVar_ ref $ pure . delete oid)
+  pure ()
 
 sendMessage :: (BL.ByteString, [Fd]) -> W ()
 sendMessage (msg, fds) = do
